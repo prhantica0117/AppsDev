@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calculator</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #1a1a2e;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      padding: 1rem;
+    }
+
+    .calc {
+      width: 320px;
+      background: #16213e;
+      border-radius: 24px;
+      padding: 24px;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.5);
+    }
+
+    .screen {
+      background: #0f3460;
+      border-radius: 16px;
+      padding: 20px 20px 16px;
+      margin-bottom: 20px;
+      min-height: 100px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .expression {
+      font-size: 14px;
+      color: rgba(255,255,255,0.4);
+      min-height: 20px;
+      word-break: break-all;
+      text-align: right;
+    }
+
+    .display {
+      font-size: 42px;
+      font-weight: 300;
+      color: #ffffff;
+      word-break: break-all;
+      text-align: right;
+      line-height: 1.1;
+      letter-spacing: -1px;
+    }
+
+    .display.error { font-size: 28px; color: #e05c6a; }
+
+    .keys {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    button {
+      height: 64px;
+      border: none;
+      border-radius: 14px;
+      font-size: 20px;
+      font-family: inherit;
+      font-weight: 400;
+      cursor: pointer;
+      transition: transform 0.08s, opacity 0.08s;
+      outline: none;
+    }
+
+    button:active { transform: scale(0.93); opacity: 0.85; }
+
+    .btn-num {
+      background: #1a2a4a;
+      color: #e0e8ff;
+    }
+
+    .btn-num:hover { background: #1f3255; }
+
+    .btn-op {
+      background: #e05c6a;
+      color: #ffffff;
+      font-size: 22px;
+    }
+
+    .btn-op:hover { background: #d44d5a; }
+    .btn-op.active-op { background: #ffffff; color: #e05c6a; }
+
+    .btn-action {
+      background: #2a3a5e;
+      color: #a0b4d8;
+      font-size: 18px;
+    }
+
+    .btn-action:hover { background: #334770; }
+
+    .btn-equals {
+      background: #e05c6a;
+      color: #ffffff;
+      font-size: 24px;
+      grid-row: span 2;
+      height: auto;
+    }
+
+    .btn-equals:hover { background: #d44d5a; }
+
+    .btn-zero {
+      grid-column: span 2;
+      text-align: left;
+      padding-left: 22px;
+    }
+  </style>
+</head>
+<body>
+  <div class="calc">
+    <div class="screen">
+      <div class="expression" id="expression"></div>
+      <div class="display" id="display">0</div>
+    </div>
+    <div class="keys">
+      <button class="btn-action" data-action="clear">C</button>
+      <button class="btn-action" data-action="sign">+/−</button>
+      <button class="btn-action" data-action="percent">%</button>
+      <button class="btn-op"     data-op="÷">÷</button>
+
+      <button class="btn-num" data-num="7">7</button>
+      <button class="btn-num" data-num="8">8</button>
+      <button class="btn-num" data-num="9">9</button>
+      <button class="btn-op"  data-op="×">×</button>
+
+      <button class="btn-num" data-num="4">4</button>
+      <button class="btn-num" data-num="5">5</button>
+      <button class="btn-num" data-num="6">6</button>
+      <button class="btn-op"  data-op="−">−</button>
+
+      <button class="btn-num" data-num="1">1</button>
+      <button class="btn-num" data-num="2">2</button>
+      <button class="btn-num" data-num="3">3</button>
+      <button class="btn-op"  data-op="+">+</button>
+
+      <button class="btn-num btn-zero" data-num="0">0</button>
+      <button class="btn-num" data-num=".">.</button>
+      <button class="btn-equals" data-action="equals">=</button>
+    </div>
+  </div>
+
+  <script>
+    let current = '0';
+    let stored = null;
+    let op = null;
+    let justEvaled = false;
+
+    const display    = document.getElementById('display');
+    const expression = document.getElementById('expression');
+
+    function setDisplay(val) {
+      current = String(val);
+      display.textContent = current;
+      display.className = 'display';
+    }
+
+    function setError(msg) {
+      display.textContent = msg;
+      display.className = 'display error';
+      current = '0';
+      stored = null;
+      op = null;
+      justEvaled = false;
+      expression.textContent = '';
+      clearActiveOp();
+    }
+
+    function updateExpression() {
+      if (stored !== null && op) {
+        expression.textContent = fmtNum(stored) + ' ' + op;
+      } else {
+        expression.textContent = '';
+      }
+    }
+
+    function fmtNum(n) {
+      const s = parseFloat(n.toPrecision(10)).toString();
+      return s;
+    }
+
+    function clearActiveOp() {
+      document.querySelectorAll('.btn-op').forEach(b => b.classList.remove('active-op'));
+    }
+
+    function pressNum(d) {
+      if (justEvaled) { current = '0'; justEvaled = false; }
+      if (d === '.' && current.includes('.')) return;
+      if (d !== '.' && current === '0') {
+        current = d;
+      } else {
+        if (current.replace('-','').replace('.','').length >= 12) return;
+        current += d;
+      }
+      display.textContent = current;
+      display.className = 'display';
+    }
+
+    function pressOp(o) {
+      justEvaled = false;
+      if (stored !== null && op && !justEvaled) {
+        const result = compute(stored, parseFloat(current), op);
+        if (result === null) { setError('Error'); return; }
+        stored = result;
+        setDisplay(fmtNum(result));
+      } else {
+        stored = parseFloat(current);
+      }
+      op = o;
+      justEvaled = true;
+      clearActiveOp();
+      document.querySelectorAll('.btn-op').forEach(b => {
+        if (b.dataset.op === o) b.classList.add('active-op');
+      });
+      updateExpression();
+    }
+
+    function compute(a, b, o) {
+      if (o === '÷') { if (b === 0) return null; return a / b; }
+      if (o === '×') return a * b;
+      if (o === '−') return a - b;
+      if (o === '+') return a + b;
+      return b;
+    }
+
+    function pressEquals() {
+      if (stored === null || op === null) return;
+      const b = parseFloat(current);
+      expression.textContent = fmtNum(stored) + ' ' + op + ' ' + fmtNum(b) + ' =';
+      const result = compute(stored, b, op);
+      if (result === null) { setError('Error'); return; }
+      const neat = parseFloat(parseFloat(result).toPrecision(10));
+      setDisplay(fmtNum(neat));
+      stored = null;
+      op = null;
+      justEvaled = true;
+      clearActiveOp();
+    }
+
+    function pressAction(a) {
+      if (a === 'clear') {
+        current = '0'; stored = null; op = null; justEvaled = false;
+        display.textContent = '0'; display.className = 'display';
+        expression.textContent = ''; clearActiveOp();
+      } else if (a === 'backspace') {
+        if (justEvaled) return;
+        current = current.length > 1 ? current.slice(0, -1) : '0';
+        display.textContent = current;
+      } else if (a === 'sign') {
+        if (current === '0') return;
+        current = current.startsWith('-') ? current.slice(1) : '-' + current;
+        display.textContent = current;
+      } else if (a === 'percent') {
+        const v = parseFloat(current) / 100;
+        current = fmtNum(v);
+        display.textContent = current;
+      } else if (a === 'equals') {
+        pressEquals();
+      }
+    }
+
+    document.querySelector('.keys').addEventListener('click', e => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.num !== undefined) pressNum(btn.dataset.num);
+      else if (btn.dataset.op)          pressOp(btn.dataset.op);
+      else if (btn.dataset.action)      pressAction(btn.dataset.action);
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.key >= '0' && e.key <= '9') pressNum(e.key);
+      else if (e.key === '.')           pressNum('.');
+      else if (e.key === '+')           pressOp('+');
+      else if (e.key === '-')           pressOp('−');
+      else if (e.key === '*')           pressOp('×');
+      else if (e.key === '/')           { e.preventDefault(); pressOp('÷'); }
+      else if (e.key === 'Enter' || e.key === '=') pressEquals();
+      else if (e.key === 'Backspace')   pressAction('backspace');
+      else if (e.key === 'Escape')      pressAction('clear');
+      else if (e.key === '%')           pressAction('percent');
+    });
+  </script>
+</body>
+</html>
